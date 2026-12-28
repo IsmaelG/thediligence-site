@@ -78,6 +78,7 @@ Agents append here, dated, one line each: what was decided and why.
 - 2026-10-08 (late night) — Answers of Ismael: entity, VAT and accountant OK (before the first euro); outside-activity terms and named operators not a problem for now; trademark search and counsel read launched in parallel, results pending; Fund sold by hand in v1.
 - 2026-10-09 — Waitlist = signed engagement request of kind `waitlist` (no third-party form, nothing stored on the site). Proxy implemented at runtime in `proxy.ts`. Rate limit by Vercel Firewall rule. Flags through Edge Config.
 - 2026-10-08 (late night) — Prices in STRATEGY are proposals [C]; the site shows none until `content/plans.json` has `published: true`.
+- 2026-12-28 — (Mazen) Five new static pages in `public/site/` replace design V5 on the live site, and the forms email hello@thediligence.app through Resend instead of going through the platform. See the first section of `AGENTS.md`.
 
 ## Tasks
 
