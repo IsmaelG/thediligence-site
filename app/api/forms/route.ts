@@ -1,19 +1,21 @@
 /**
- * POST /api/forms: the "Contact us" and "See a sample report" forms (docs/INTERFACE.md §4).
+ * POST /api/forms: the "Contact us" and "See a sample report" forms.
  *
- * Checks the fields, signs the request and passes it to the platform, which stores it and emails
- * the founders. This site stores nothing and logs nothing a person typed.
+ * Checks the fields and emails the message to hello@thediligence.app through Resend, with the
+ * person's address as reply-to. This site stores nothing and logs nothing a person typed.
  *
- * Off until both are true: DD_SITE_FORMS_SECRET is set here and on the platform, and the platform
- * flag `public_requests` is on. Until then the answer is 503. The page thanks a person only when the
- * platform has stored the message; in every other case it says so and gives our email address.
+ * Off until RESEND_API_KEY is set on this project (a key that can only send): the answer is then
+ * 503. The page thanks a person only when Resend has accepted the email; in every other case it
+ * says so and offers the same message ready in the person's own email.
  */
-import { createHmac } from "node:crypto";
 import { z } from "zod";
-import { links } from "@/lib/links";
 
 const MAX_BYTES = 8 * 1024;
-const PER_MINUTE = 5;
+const HOUR = 60 * 60_000;
+// The free Resend plan has one daily quota, shared with the platform's sign-in codes. These two
+// limits keep a robot on this form from using it up.
+const PER_PERSON = 5; // an hour
+const PER_DAY = 25; // everybody together
 
 const name = z.string().trim().min(1).max(80);
 const email = z.string().trim().max(254).email();
@@ -29,16 +31,19 @@ const body = z.discriminatedUnion("form", [
   z.strictObject({ form: z.literal("sample"), name, email, trap }),
 ]);
 
-// Best effort: each server instance counts on its own. The platform holds the overall limit.
+// Best effort: each server instance counts on its own.
 const seen = new Map<string, number[]>();
+let sent: number[] = [];
 /** One IPv6 connection owns a whole /64 block of addresses, so that block counts as one person. */
 const network = (ip: string) => (ip.includes(":") ? ip.split(":").slice(0, 4).join(":") : ip);
 function tooMany(ip: string): boolean {
   const now = Date.now();
-  for (const [key, times] of seen) if (now - (times.at(-1) ?? 0) > 60_000) seen.delete(key);
-  const recent = (seen.get(ip) ?? []).filter((t) => now - t < 60_000);
-  if (recent.length >= PER_MINUTE) return true;
+  for (const [key, times] of seen) if (now - (times.at(-1) ?? 0) > HOUR) seen.delete(key);
+  const recent = (seen.get(ip) ?? []).filter((t) => now - t < HOUR);
+  sent = sent.filter((t) => now - t < 24 * HOUR);
+  if (recent.length >= PER_PERSON || sent.length >= PER_DAY) return true;
   seen.set(ip, [...recent, now]);
+  sent.push(now);
   return false;
 }
 
@@ -66,45 +71,35 @@ export async function POST(req: Request): Promise<Response> {
   // The hidden field is filled: a robot, or a form filler. Never answer "sent" to either.
   if (data.trap) return answer(400, "invalid");
 
-  const secret = process.env.DD_SITE_FORMS_SECRET;
-  if (!secret) return answer(503, "not_connected");
+  const key = process.env.RESEND_API_KEY;
+  if (!key) return answer(503, "not_connected");
 
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
   if (tooMany(network(ip))) return answer(429, "rate_limited");
 
-  const out = JSON.stringify({
-    kind: "other",
-    // The platform puts the name in the subject and the HTML of an email.
-    name: data.name.replace(/[<>&\s]+/g, " ").trim() || "No name",
-    email: data.email,
-    message: data.form === "contact" ? data.message : "Asked for the sample report.",
-    source: data.form === "contact" ? "/contact" : "/#sample",
-    // The platform refuses a request without it. It means: sent by the person, beside our privacy notice.
-    consent: true,
-    client_ip: ip.slice(0, 64),
-  });
-  const timestamp = String(Math.floor(Date.now() / 1000));
-  const signature = createHmac("sha256", secret).update(`${timestamp}.${out}`).digest("hex");
+  // One line, no control characters: it goes in the subject.
+  const who = data.name.replace(/[\s\p{C}]+/gu, " ").trim() || "No name";
+  const contact = data.form === "contact";
+  const message = contact ? data.message : "Asked for the sample report.";
   try {
-    const res = await fetch(
-      `${process.env.FORMS_ORIGIN ?? links.APP_URL}/api/public/engagement-requests`,
-      {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-dd-timestamp": timestamp,
-          "x-dd-signature": signature,
-        },
-        body: out,
-        redirect: "error",
-        signal: AbortSignal.timeout(10_000),
-      },
-    );
-    if (res.status === 201) return answer(200);
-    console.error("forms: the platform answered", res.status);
-    return answer(res.status === 429 ? 429 : 503, "not_sent");
+    const res = await fetch(`${process.env.RESEND_ORIGIN ?? "https://api.resend.com"}/emails`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        from: "TheDiligence website <noreply@thediligence.app>",
+        to: ["hello@thediligence.app"],
+        reply_to: [data.email],
+        subject: `${contact ? "Website message" : "Sample report request"} from ${who}`,
+        // Plain text only: what a person types is never read as HTML.
+        text: `${message}\n\n--\n${who}\n${data.email}\nSent from the ${contact ? "contact form" : "sample report form"} on thediligence.app. Reply to answer them.`,
+      }),
+      redirect: "error",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (res.ok) return answer(200);
+    console.error("forms: Resend answered", res.status);
   } catch {
-    console.error("forms: the platform did not answer");
-    return answer(503, "not_sent");
+    console.error("forms: Resend did not answer");
   }
+  return answer(503, "not_sent");
 }
