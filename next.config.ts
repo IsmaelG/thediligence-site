@@ -7,36 +7,54 @@ const nextConfig: NextConfig = {
   // Enable .mdx page extensions for Insights and Changelog
   pageExtensions: ["js", "jsx", "ts", "tsx", "md", "mdx"],
 
-  // Build-time redirects — v3 routes → V5 equivalents (SPEC S1)
+  // The 5 pages are complete HTML files in public/site (copied from the approved draft).
+  async rewrites() {
+    return {
+      beforeFiles: [
+        { source: "/", destination: "/site/index.html" },
+        { source: "/:page(pricing|team|faq|contact)", destination: "/site/:page.html" },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
+
+  // Addresses of earlier versions of the site, and the file names of the pages. The ones we may
+  // use again one day are temporary, so that no browser remembers them.
   async redirects() {
     return [
-      // WIP site (2026-11-11): every route except the landing and its assets goes to `/`,
-      // temporarily (307), until the MVP and pricing are done. Remove to restore V1 (branch v1-site).
+      // The platform once lived under /app (docs/INTERFACE.md §1): saved links keep working.
+      { source: "/app", destination: "https://app.thediligence.app", permanent: true },
       {
-        source: "/:path((?!_next|_vercel|images|fonts|logos|favicon\\.ico).+)",
-        destination: "/",
-        permanent: false,
+        source: "/app/:path*",
+        destination: "https://app.thediligence.app/:path*",
+        permanent: true,
       },
-      // Pricing / platform → ways section
-      { source: "/pricing",  destination: "/#ways",    permanent: true },
-      { source: "/platform", destination: "/#ways",    permanent: true },
-      // Security → security section
-      { source: "/security", destination: "/#security", permanent: true },
-      // About → team page
-      { source: "/about",    destination: "/team",     permanent: true },
-      // Method / products / solutions → how-it-works section
-      { source: "/method",    destination: "/#how",    permanent: true },
-      { source: "/products",  destination: "/#how",    permanent: true },
-      { source: "/solutions", destination: "/#how",    permanent: true },
-      // Insights / book → home
-      { source: "/insights",  destination: "/",        permanent: true },
-      { source: "/book",      destination: "/",        permanent: true },
+      { source: "/site/index.html", destination: "/", permanent: true },
+      {
+        source: "/site/:page(pricing|team|faq|contact).html",
+        destination: "/:page",
+        permanent: true,
+      },
+      { source: "/platform", destination: "/#platform", permanent: false },
+      { source: "/security", destination: "/#safe", permanent: false },
+      { source: "/about", destination: "/team", permanent: true },
+      { source: "/method", destination: "/#how", permanent: false },
+      { source: "/products", destination: "/#how", permanent: false },
+      { source: "/solutions", destination: "/#how", permanent: false },
+      { source: "/insights", destination: "/", permanent: false },
+      { source: "/book", destination: "/contact", permanent: false },
     ];
   },
 
   // Security headers applied to every response
   async headers() {
     return [
+      {
+        // The font files carry a fingerprint in their name, so they never change.
+        source: "/site/fonts/:file*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
       {
         source: "/(.*)",
         headers: [
