@@ -1,5 +1,7 @@
 # Launch checklist: flags and environment variables
 
+> **Since 28 December 2026** the live pages are the static files in `public/site/` (see `AGENTS.md`). They read none of the feature flags below, and `/app` redirects to `app.thediligence.app`. The forms section is up to date; the rest describes the earlier design.
+
 > Owner and team members set these in the Vercel dashboard. Never share or commit values.
 
 ---
@@ -31,11 +33,11 @@ Toggle them in the Vercel dashboard → Storage → Global Config → the store 
 |---|---|---|---|
 | `GLOBAL_CONFIG` | All environments | Vercel → Storage → Global Config → Connect | Connection string injected by Vercel after you connect the store |
 
-### Required for forms (when `forms_live = true`)
+### Required for forms
 
 | Variable | Scope | Where to set | Notes |
 |---|---|---|---|
-| `DD_SITE_FORMS_SECRET` | Production + Preview | Vercel → Settings → Environment Variables → **Shared** | Used to sign form payloads sent to the platform. HMAC-SHA256. Never expose to the browser. See `docs/INTERFACE.md §4`. |
+| `RESEND_API_KEY` | Production | Vercel → Settings → Environment Variables | A Resend key that can only send. The forms email hello@thediligence.app with it (`app/api/forms/route.ts`). Never expose to the browser. It takes effect at the next deployment. |
 
 ### Required for the `/app` proxy (when `app_proxy = true`)
 
@@ -59,8 +61,8 @@ These are provisioned by the Marketplace integration and do **not** need manual 
 - **No model-provider key** (no `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, etc.) in this project.
 - **No database URL** in this project.
 - **No Stripe key** in this project.
-- `DD_SITE_FORMS_SECRET` is the only secret the site ever reads. Set it as a team-level Shared Environment Variable so it applies to all branches.
-- Forms store nothing. The site validates, rate-limits, signs and forwards (INTERFACE §4). It logs no message body or email. It sets no cookie.
+- `RESEND_API_KEY` is the only secret the site reads.
+- Forms store nothing. The site checks the fields, limits how many messages it takes and emails them to us. It logs no message body or email. It sets no cookie.
 - The site never reads platform cookies and never calls a platform endpoint from the browser.
 
 ---

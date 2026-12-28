@@ -1,5 +1,7 @@
 # AGENTS.md — conventions for every agent working in this repo
 
+> **Out of date.** This is an older copy, kept for the record. Follow `AGENTS.md` at the root of the repo.
+
 Read `SPEC.md` first. It is the source of truth (precedence: SPEC, then this file, then `docs/INTERFACE.md`, then `docs/DESIGN-SYSTEM.md`); write decisions back into its *Decisions log*. This repository is the **public website** of TheDiligence. The platform is another repository and another Intent workspace: never edit or build it, and never copy platform code here. `docs/ARCH.md` is a read-only copy of the platform's architecture, used only for the facts the pages state. Before any UI work read `docs/DESIGN-SYSTEM.md` §0.
 
 ## Stack (do not substitute)
